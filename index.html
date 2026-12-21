@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Industrialist MDE &amp; Valve Planner</title>
+<meta name="description" content="Fan-made planner for the Roblox game Industrialist: rank Modular Diesel Engine builds and split fluid lines with Valve Controls.">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Industrialist MDE &amp; Valve Planner</h1>
+  <p class="sub">Fan-made planner for <cite>Industrialist</cite> (Roblox). Not affiliated with the game's developers.</p>
+  <nav class="tabs" role="tablist" aria-label="Tools">
+    <button role="tab" id="tab-mde" aria-controls="panel-mde" aria-selected="true">MDE optimizer</button>
+    <button role="tab" id="tab-valves" aria-controls="panel-valves" aria-selected="false" tabindex="-1">Valve splitter</button>
+  </nav>
+</header>
+
+<main>
+<section id="panel-mde" role="tabpanel" aria-labelledby="tab-mde">
+  <p class="lead">Every Modular Diesel Engine build (1-400 cylinders, throttle 0-100%, Air:Fuel 10-16) is scored
+  by power<sup>w</sup> / (fuel<sup>w</sup> &middot; parts<sup>w</sup> &middot; pollution<sup>w</sup>). Builds
+  nothing beats on every stat at once are marked <abbr title="Pareto-optimal">P</abbr>.</p>
+  <form id="mde-form" novalidate>
+    <fieldset>
+      <legend>Engine</legend>
+      <label>Fuel
+        <select name="fuel">
+          <option>Refined Diesel</option><option>Diesel</option><option>Poor Quality Diesel</option><option>Crude Diesel</option>
+        </select>
+      </label>
+      <label>Cylinders <input name="cyl" value="1-320" inputmode="numeric" pattern="\d+(-\d+)?" aria-describedby="range-hint"></label>
+      <label>Throttle % <input name="throttle" value="0-100" inputmode="numeric" pattern="\d+(-\d+)?" aria-describedby="range-hint"></label>
+      <label>Air:Fuel <input name="afr" value="10-16" inputmode="numeric" pattern="\d+(-\d+)?" aria-describedby="range-hint"></label>
+      <p class="hint" id="range-hint">Ranges like <code>32-95</code>, or one number.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Fleet</legend>
+      <div class="radios" role="radiogroup" aria-label="Fleet mode">
+        <label class="inline"><input type="radio" name="mode" value="single" checked> One engine</label>
+        <label class="inline"><input type="radio" name="mode" value="need"> Reach a power target</label>
+        <label class="inline"><input type="radio" name="mode" value="supply"> Burn a fuel supply</label>
+      </div>
+      <label data-mode="need">Target power <input name="need" placeholder="30M" aria-describedby="mf-hint"></label>
+      <label data-mode="supply">Fuel supply, L/s <input name="supply" type="number" step="any" min="0" placeholder="2.5"></label>
+      <label>Engines (fixed) <input name="engines" type="number" min="1" step="1" placeholder="any"></label>
+      <label data-mode="need supply">Most engines <input name="maxEngines" type="number" min="1" step="1" value="16"></label>
+      <p class="hint" id="mf-hint">MF/s with a suffix: <code>500k</code>, <code>3M</code>, <code>1.5G</code>.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Filters</legend>
+      <label>Min power per engine <input name="minPower" value="1M" aria-describedby="mf-hint"></label>
+      <label>Max power per engine <input name="maxPower" placeholder="none"></label>
+      <label>Max fuel, L/s <input name="maxFuel" type="number" step="any" min="0" placeholder="none"></label>
+      <label>Max parts <input name="maxParts" type="number" step="1" min="0" placeholder="none"></label>
+      <label>Max pollution, %/h <input name="maxPollution" type="number" step="any" min="0" placeholder="none"></label>
+      <label>Min MF per L <input name="minMfl" placeholder="none"></label>
+      <p class="hint">Fuel, parts and pollution limits apply to the whole fleet in fleet modes.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Ranking</legend>
+      <label>Power weight <input name="w_power" type="number" step="any" value="1"></label>
+      <label>Fuel weight <input name="w_fuel" type="number" step="any" value="1"></label>
+      <label>Parts weight <input name="w_parts" type="number" step="any" value="1"></label>
+      <label>Pollution weight <input name="w_pollution" type="number" step="any" value="1"></label>
+      <label>Sort by
+        <select name="sort">
+          <option value="">Auto (power for a supply, else score)</option>
+          <option value="score">Score</option><option value="power">Power</option><option value="fuel">Fuel</option>
+          <option value="parts">Parts</option><option value="pollution">Pollution</option>
+          <option value="mfl">MF per L</option><option value="mfp">MF per part</option>
+        </select>
+      </label>
+      <label>Rows <input name="top" type="number" min="1" max="500" step="1" value="20"></label>
+      <label class="inline"><input type="checkbox" name="pareto"> Only Pareto-optimal builds</label>
+      <p class="hint">Equal weights: doubling the power is worth exactly doubling the fuel. Low throttles always
+      win on MF/L, so pair fuel-heavy weights with a minimum power.</p>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" class="primary">Rank builds</button>
+      <button type="button" id="mde-share">Copy link</button>
+      <button type="button" id="mde-csv" disabled>Download CSV</button>
+      <span id="mde-status" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+  <div id="mde-out"></div>
+</section>
+
+<section id="panel-valves" role="tabpanel" aria-labelledby="tab-valves" hidden>
+  <p class="lead">Valve Controls send a set percent of what reaches them to their bypass output; the rest goes
+  straight on. This finds the fewest valves (outputs &minus; 1), with as many whole-percent settings as possible,
+  then the fewest levels.</p>
+  <form id="valve-form" novalidate>
+    <fieldset>
+      <legend>Split</legend>
+      <label>Total flow, L/s <input name="total" type="number" step="any" min="0" value="1.02" required></label>
+      <label>Outputs <input name="outputs" value="16" required aria-describedby="out-hint"></label>
+      <p class="hint" id="out-hint">A count for equal outputs (<code>16</code>), or each output's L/s
+      (<code>0.1, 0.1, 0.14</code>). Outputs below the total leave a surplus output.</p>
+    </fieldset>
+    <div class="actions">
+      <button type="submit" class="primary">Plan valves</button>
+      <button type="button" id="valve-share">Copy link</button>
+      <span id="valve-status" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+  <p id="valve-note" class="plan-note summary"></p>
+  <pre id="valve-out" class="plan" tabindex="0" aria-label="Valve plan"></pre>
+</section>
+</main>
+
+<footer>
+  <p>Modular Diesel Engine model ported from the
+  <a href="https://github.com/Pollywrath/Industrialist-Production-Calculator">Industrialist Production Calculator</a>
+  by Pollywrath (MIT). Flywheels are left out; part costs are from the Industrialist wiki. Check a build in game
+  before you commit to it.</p>
+  <p>This planner is free software under the <a href="LICENSE">GNU General Public License v3.0</a>.</p>
+</footer>
+</body>
+</html>
