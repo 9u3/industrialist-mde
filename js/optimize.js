@@ -171,7 +171,7 @@ function details(t, i, count, o) {
       valveNote = ` (the ${o.supply} L/s supply shared equally; each burns ${Number(fuel.toPrecision(6))} L/s)`;
       flows = Array(count).fill(o.supply / count);
     }
-    valves = valveLines(flows, flows.map((_, k) => `engine #${k + 1}`), null, "  ");
+    valves = valveLines(flows, flows.map((_, k) => `engine #${k + 1}`), null, "  ", o.layout);
   }
   return {
     name: buildName(t, i), count, fuel: o.fuel, fuelEach: fuel,

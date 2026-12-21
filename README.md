@@ -9,7 +9,10 @@ A fan-made static web page for the Roblox game *Industrialist*. It is not affili
   - The #1 build shows its parts, its cost and the Valve Controls that feed its fleet.
   - Results download as CSV.
 - **Valve splitter** finds the Valve Controls that split one pipe into equal or listed flows.
-  - It uses the fewest valves (outputs - 1), with as many whole-percent settings as possible, then the fewest
+  - Both layouts use outputs - 1 valves.
+  - **Manifold** (the default): the valves sit in a row, and each bypass feeds one output. For equal outputs
+    the settings run 100/n, 100/(n-1), ... 25, 33.3333, 50.
+  - **Tree**: splits in halves where it can, with as many whole-percent settings as possible, then the fewest
     levels.
   - It flags any flow above a Valve Control's 120 L/s, which needs a Large Fluid Valve Control.
 

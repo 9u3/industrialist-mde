@@ -76,6 +76,12 @@
           <option value="mfl">MF per L</option><option value="mfp">MF per part</option>
         </select>
       </label>
+      <label>Valve layout
+        <select name="layout">
+          <option value="manifold">Manifold: valves in a row</option>
+          <option value="tree">Tree: split in halves</option>
+        </select>
+      </label>
       <label>Rows <input name="top" type="number" min="1" max="500" step="1" value="20"></label>
       <label class="inline"><input type="checkbox" name="pareto"> Only Pareto-optimal builds</label>
       <p class="hint">Equal weights: doubling the power is worth exactly doubling the fuel. Low throttles always
@@ -94,8 +100,9 @@
 
 <section id="panel-valves" role="tabpanel" aria-labelledby="tab-valves" hidden>
   <p class="lead">Valve Controls send a set percent of what reaches them to their bypass output; the rest goes
-  straight on. This finds the fewest valves (outputs &minus; 1), with as many whole-percent settings as possible,
-  then the fewest levels.</p>
+  straight on. Both layouts use outputs &minus; 1 valves. A manifold puts them in a row, each bypass feeding one
+  output: for equal outputs the settings run 100/n, 100/(n&minus;1), &hellip; 25, 33.3333, 50. A tree splits in
+  halves where it can, with as many whole-percent settings as possible, then the fewest levels.</p>
   <form id="valve-form" novalidate>
     <fieldset>
       <legend>Split</legend>
@@ -103,6 +110,12 @@
       <label>Outputs <input name="outputs" value="16" required aria-describedby="out-hint"></label>
       <p class="hint" id="out-hint">A count for equal outputs (<code>16</code>), or each output's L/s
       (<code>0.1, 0.1, 0.14</code>). Outputs below the total leave a surplus output.</p>
+      <label>Valve layout
+        <select name="layout">
+          <option value="manifold">Manifold: valves in a row</option>
+          <option value="tree">Tree: split in halves</option>
+        </select>
+      </label>
     </fieldset>
     <div class="actions">
       <button type="submit" class="primary">Plan valves</button>

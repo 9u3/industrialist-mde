@@ -97,7 +97,7 @@ function mdeOptions(form) {
     supply: mode === "supply" ? num("supply", null) : null,
     engines: num("engines", null), maxEngines: num("maxEngines", 16),
     weights: { power: num("w_power", 0), fuel: num("w_fuel", 0), parts: num("w_parts", 0), pollution: num("w_pollution", 0) },
-    sort: f.get("sort"), pareto: f.get("pareto") === "on", top: Math.min(500, Math.max(1, num("top", 20))),
+    sort: f.get("sort"), layout: f.get("layout"), pareto: f.get("pareto") === "on", top: Math.min(500, Math.max(1, num("top", 20))),
   };
   if (mode === "need" && !o.need) throw new Error("Enter a target power, e.g. 30M");
   if (mode === "supply" && !(o.supply > 0)) throw new Error("Enter a fuel supply above 0 L/s");
@@ -143,6 +143,8 @@ const dedent = (lines) => {
   const pad = Math.min(...lines.map((l) => l.match(/^ */)[0].length));
   return lines.map((l) => l.slice(pad));
 };
+// a flat list (a manifold) can wrap; a tree keeps its indents and scrolls sideways
+const planClass = (lines) => (lines.some((l) => l.startsWith(" ")) ? "plan" : "plan wrap");
 const fmtNum = (x, d = 4) => Number(x.toPrecision(d)).toLocaleString("en-US", { maximumFractionDigits: 6 });
 const money = (x) => "$" + Math.round(x).toLocaleString("en-US");
 
@@ -183,7 +185,7 @@ function renderMde(r) {
     const [note, ...tree] = b.valves;
     mdeOut.append(el("h2", {}, `Valve Controls feeding all ${b.count} engines from one ${b.fuel} pipe${b.valveNote}`),
       el("p", { class: "plan-note" }, note.trim() + "."),
-      el("pre", { class: "plan", tabindex: "0", "aria-label": "Valve plan" }, dedent(tree).join("\n")));
+      el("pre", { class: planClass(dedent(tree)), tabindex: "0", "aria-label": "Valve plan" }, dedent(tree).join("\n")));
   }
 }
 
@@ -251,10 +253,12 @@ function planValves() {
   const sum = outs.reduce((a, b) => a + b, 0);
   if (sum > total * (1 + 1e-9)) return fail(`The outputs add up to ${fmtNum(sum, 6)} L/s, more than the total.`);
   const surplus = total - sum > 1e-9 * total ? ` (${fmtNum(total - sum, 6)} L/s surplus)` : "";
-  const [note, ...tree] = valveLines(outs, outs.map((_, k) => `output #${k + 1}`), total);
+  const [note, ...tree] = valveLines(outs, outs.map((_, k) => `output #${k + 1}`), total, "  ", f.get("layout"));
   valveNote.textContent = `Splitting ${fmtNum(total, 6)} L/s into ${outs.length} output${outs.length === 1 ? "" : "s"}${surplus}: ` +
     (tree.length ? note.trim() + "." : note.trim());
-  valveOut.textContent = dedent(tree.length ? tree : [""]).join("\n");
+  const body = dedent(tree.length ? tree : [""]);
+  valveOut.className = planClass(body);
+  valveOut.textContent = body.join("\n");
   history.replaceState(null, "", formToHash("valves", valveForm));
 
   function fail(msg) {

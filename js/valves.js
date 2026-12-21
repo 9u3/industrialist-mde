@@ -7,7 +7,7 @@ export const LARGE_VALVE_LS = 12000; // most a Large Fluid Valve Control passes
 const isWhole = (pct) => Math.abs(pct - Math.round(pct)) < 1e-6;
 
 /** A binary tree of flows.length - 1 valves over the flows sorted largest first: of all such trees, the one
- * with the fewest settings that are not whole percents, then the fewest levels. A node is a leaf index into
+ * with the fewest settings that are not whole percents (the easiest to type), then the fewest levels. A node is a leaf index into
  * flows, or [percent, bypass node, straight node]. */
 export function valveTree(flows) {
   const order = flows.map((_, i) => i).sort((a, b) => flows[b] - flows[a] || a - b);
@@ -34,41 +34,57 @@ export function valveTree(flows) {
   return leaves(solve(order.map((i) => flows[i]))[2]);
 }
 
-function runTree(nd, flow, out, whole) {
-  if (!Array.isArray(nd)) {
-    out[nd] = (out[nd] || 0) + flow;
-    return out;
-  }
-  const pct = whole ? Math.round(nd[0]) : nd[0];
-  runTree(nd[1], flow * pct / 100, out, whole);
-  runTree(nd[2], flow * (1 - pct / 100), out, whole);
-  return out;
-}
-
 const fmt = (x) => Number(x.toPrecision(6)).toString();
+/** A setting as typed into the box: up to 4 decimals (33.3333). */
+const pctText = (pct) => pct.toFixed(4).replace(/\.?0+$/, "");
+const big = LARGE_VALVE_LS.toLocaleString("en-US");
+const valveKind = (flow) => (flow <= VALVE_LS * (1 + 1e-9) ? "Valve Control"
+  : flow <= LARGE_VALVE_LS * (1 + 1e-9) ? "Large Fluid Valve Control" : `over ${big} L/s: split it before this`);
 
-/** Lines describing the valves that split `total` L/s (default the sum of flows) into flows[i] for
- * labels[i]. A surplus is one more output, so the valves place it too. Equal outputs under one label stem
- * (the part before " #") are drawn once. */
-export function valveLines(flows, labels, total = null, indent = "  ") {
+function withSurplus(flows, labels, total) {
   flows = flows.map(Number);
   labels = [...labels];
-  const real = flows.length;
   const sum = flows.reduce((a, b) => a + b, 0);
   total = total === null ? sum : Number(total);
   if (total - sum > 1e-9 * total) {
     flows.push(total - sum);
     labels.push("surplus: pipe it elsewhere, or let it back up");
   }
+  return [flows, labels, total];
+}
+
+/** A manifold: valves in a row, each sending its share of what reaches it to its bypass, which feeds one
+ * output, and the rest straight on to the next valve; the last valve's straight side feeds the last output.
+ * Valve k gets flows[k] / (what is left): for n equal outputs 100/n, 100/(n-1), ..., 50 %. */
+function manifoldLines(flows, labels, total, indent) {
+  const n = flows.length;
+  const lines = [`${indent}${n - 1} valves in a row (a manifold); each sends the percent shown of what reaches ` +
+    `it to its bypass, which feeds one output, and the rest straight on to the next valve (a Valve Control ` +
+    `passes up to ${VALVE_LS} L/s, a Large Fluid Valve Control ${big})`];
+  let left = total;
+  for (let k = 0; k < n - 1; k++) {
+    const next = k < n - 2 ? `valve ${k + 2}` : labels[n - 1];
+    lines.push(`${indent}valve ${k + 1}: ${valveKind(left)} ${pctText(100 * flows[k] / left)}% of ${fmt(left)} ` +
+      `L/s; bypass ${fmt(flows[k])} L/s -> ${labels[k]}; straight ${fmt(left - flows[k])} L/s -> ${next}`);
+    left -= flows[k];
+  }
+  return lines;
+}
+
+/** Lines describing the valves that split `total` L/s (default the sum of flows) into flows[i] for
+ * labels[i]: a manifold (valves in a row) or a tree. In a tree, equal outputs under one label stem (the part
+ * before " #") are drawn once. A surplus is one more output, so the valves place it too. */
+export function valveLines(flows, labels, total = null, indent = "  ", layout = "manifold") {
+  [flows, labels, total] = withSurplus(flows, labels, total);
   if (flows.length === 1) return [`${indent}one output: no valves needed`];
+  if (layout === "manifold") return manifoldLines(flows, labels, total, indent);
   const tree = valveTree(flows);
   const depth = (nd) => (Array.isArray(nd) ? 1 + Math.max(depth(nd[1]), depth(nd[2])) : 0);
   const count = (nd) => (Array.isArray(nd) ? count(nd[1]) + count(nd[2]) : 1);
-  const pcts = (nd) => (Array.isArray(nd) ? [nd[0], ...pcts(nd[1]), ...pcts(nd[2])] : []);
   const stem = (i) => labels[i].split(" #")[0];
   const lines = [`${indent}${flows.length - 1} valves, ${depth(tree)} deep; the percent is the share of what ` +
     `reaches a valve that it sends to its bypass, the rest goes straight on (a Valve Control passes up to ` +
-    `${VALVE_LS} L/s, a Large Fluid Valve Control ${LARGE_VALVE_LS.toLocaleString("en-US")})`];
+    `${VALVE_LS} L/s, a Large Fluid Valve Control ${big})`];
   const same = (a, b) => {
     if (Array.isArray(a) !== Array.isArray(b)) return false;
     if (!Array.isArray(a)) return Math.abs(flows[a] - flows[b]) <= 1e-12 * total && stem(a) === stem(b);
@@ -79,11 +95,7 @@ export function valveLines(flows, labels, total = null, indent = "  ") {
       lines.push(`${pad}${fmt(flow)} L/s -> ${stem(nd)}`);
       return;
     }
-    const mark = isWhole(nd[0]) ? "" : "  (not a whole percent)";
-    const kind = flow <= VALVE_LS * (1 + 1e-9) ? "Valve Control"
-      : flow <= LARGE_VALVE_LS * (1 + 1e-9) ? "Large Fluid Valve Control"
-        : `over ${LARGE_VALVE_LS.toLocaleString("en-US")} L/s: split it before this`;
-    lines.push(`${pad}${fmt(flow)} L/s -> ${kind} ${Number(nd[0].toPrecision(4))}%${mark}`);
+    lines.push(`${pad}${fmt(flow)} L/s -> ${valveKind(flow)} ${pctText(nd[0])}%`);
     if (same(nd[1], nd[2])) {
       const n = count(nd[1]);
       lines.push(`${pad}  bypass and straight alike, ${n} output${n === 1 ? "" : "s"} each:`);
@@ -96,12 +108,5 @@ export function valveLines(flows, labels, total = null, indent = "  ") {
     }
   };
   desc(tree, total, indent);
-  if (!pcts(tree).every(isWhole)) {
-    const got = runTree(tree, total, {}, true);
-    let worst = 0;
-    for (let i = 0; i < real; i++) worst = Math.max(worst, Math.abs(got[i] - flows[i]) / flows[i]);
-    lines.push(`${indent}if the box takes whole percents only, rounding every setting leaves an output up to ` +
-      `${(100 * worst).toFixed(2)}% off its share`);
-  }
   return lines;
 }
